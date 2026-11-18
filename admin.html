@@ -292,7 +292,7 @@
   $('make').addEventListener('click', async () => {
     $('rmsg').textContent = '';
     if (!$('month').value) { $('rmsg').textContent = '月を選んでください'; return; }
-    $('make').disabled = true; $('make').textContent = 'AIが分析中…（30秒ほど）';
+    $('make').disabled = true; $('make').textContent = 'AIが分析中…（1分ほど）';
     const context = $('context').value.trim();
     try { localStorage.setItem('context', context); } catch (e) {}
     try { render(await api('/api/report', 'POST', { month: $('month').value, context })); }

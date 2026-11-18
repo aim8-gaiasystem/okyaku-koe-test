@@ -4,7 +4,7 @@
 
 import { CATEGORIES, guard, supabase, claudeStructured } from './_lib.js';
 
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 120 };
 
 // 日本時間で月の始まりと終わり、前月を求める
 function monthRange(month) {
