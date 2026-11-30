@@ -53,7 +53,14 @@
   .status button { flex:1; margin:0; padding:8px 4px; font-size:14px; font-weight:normal; background:#fff; color:var(--ink); border:2px solid var(--line); border-radius:10px; }
   .status button.on { background:var(--soft); color:var(--green-dark); border-color:var(--green); font-weight:bold; }
   .rv { border-left:4px solid #8c959f; padding:4px 0 4px 12px; margin:8px 0; font-size:15px; }
-  #passbox, #page-report { display:none; }
+  #passbox, #page-report, #pdf { display:none; }
+  .pdf-sheet { width:720px; padding:4px 16px; background:#fff; color:var(--ink); font-size:15px; }
+  .pdf-sheet .pdf-head { border-bottom:3px solid var(--green); padding-bottom:10px; margin-bottom:8px; }
+  .pdf-sheet .pdf-head .t { font-size:24px; font-weight:800; color:var(--green-dark); }
+  .pdf-sheet .pdf-head .s { font-size:13px; color:var(--sub); }
+  .pdf-sheet .st { font-size:13px; color:var(--sub); margin-top:6px; }
+  .pdf-sheet .keep { break-inside:avoid; page-break-inside:avoid; }
+  .pdf-sheet .act, .pdf-sheet .theme, .pdf-sheet .stat, .pdf-sheet .bar, .pdf-sheet li, .pdf-sheet .rv { break-inside:avoid; page-break-inside:avoid; }
 </style>
 </head>
 <body>
@@ -100,6 +107,8 @@
       <div class="msg" id="rmsg"></div>
     </div>
     <div class="card" id="report">月を選ぶと、作成済みのレポートが表示されます</div>
+    <button class="btn green" id="pdf" type="button">PDFでダウンロード</button>
+    <div class="msg" id="pdfmsg"></div>
   </section>
 </main>
 <div class="lightbox" id="lightbox"><img id="lightbox-img" alt="写真"></div>
@@ -221,6 +230,8 @@
   });
 
   function render(row) {
+    $('pdf').style.display = row ? 'block' : 'none';
+    $('pdfmsg').textContent = '';
     if (!row) { $('report').innerHTML = 'この月のレポートはまだありません。上のボタンで作れます'; return; }
     const { stats: s, ai } = row.content;
     if (row.content.version === 2) { renderV2(row, s, ai); return; }
@@ -286,8 +297,64 @@
   async function loadReport() {
     $('rmsg').textContent = '';
     try { render(await api(`/api/report?month=${$('month').value}`, 'GET')); }
-    catch (e) { $('report').textContent = e.message; }
+    catch (e) { $('report').textContent = e.message; $('pdf').style.display = 'none'; }
   }
+
+  // PDFでダウンロード（画面に出ているレポートをA4のPDFにする）
+  let pdfLib = null;
+  function loadPdfLib() {
+    if (window.html2pdf) return Promise.resolve();
+    if (!pdfLib) pdfLib = new Promise((ok, ng) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+      sc.onload = ok;
+      sc.onerror = () => { pdfLib = null; ng(new Error('PDFの部品を読み込めませんでした。通信状態を確かめて、もう一度押してください')); };
+      document.head.appendChild(sc);
+    });
+    return pdfLib;
+  }
+  $('pdf').addEventListener('click', async () => {
+    const month = $('month').value;
+    const [y, m] = month.split('-');
+    $('pdfmsg').textContent = '';
+    $('pdf').disabled = true; $('pdf').textContent = 'PDFを作っています…';
+    try {
+      await loadPdfLib();
+      const sheet = document.createElement('div');
+      sheet.className = 'pdf-sheet';
+      sheet.innerHTML = `<div class="pdf-head"><div class="t">お客様の声 月次レポート ${Number(y)}年${Number(m)}月</div>
+        <div class="s">出力日：${new Date().toLocaleDateString('ja-JP')}</div></div>` + $('report').innerHTML;
+      // 操作用のボタンは、決めた状況の文字に置きかえる
+      sheet.querySelectorAll('.status').forEach((st) => {
+        const on = st.querySelector('button.on');
+        st.outerHTML = `<div class="st">状況：${on ? on.dataset.s : '未決定'}</div>`;
+      });
+      sheet.querySelectorAll('.meta').forEach((x) => { if (x.textContent.startsWith('効果・手軽さ')) x.remove(); });
+      // 続けて並ぶ棒グラフは、1つのかたまりにまとめる
+      sheet.querySelectorAll('.bar').forEach((bar) => {
+        if (bar.previousElementSibling && bar.previousElementSibling.classList.contains('bars')) {
+          bar.previousElementSibling.appendChild(bar); return;
+        }
+        const g = document.createElement('div'); g.className = 'bars';
+        bar.before(g); g.appendChild(bar);
+      });
+      // 見出しだけがページの下に取り残されないよう、見出しと直後の1かたまりをくっつける
+      sheet.querySelectorAll('h2').forEach((h) => {
+        const next = h.nextElementSibling;
+        const box = document.createElement('div'); box.className = 'keep';
+        h.before(box); box.appendChild(h); if (next) box.appendChild(next);
+      });
+      await html2pdf().set({
+        margin: [10, 8, 12, 8],
+        filename: `月次レポート_${month}.pdf`,
+        image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 760 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.keep', '.act', '.theme', '.stat', '.bar', 'li', '.rv'] },
+      }).from(sheet).save();
+    } catch (e) { $('pdfmsg').textContent = e.message; }
+    $('pdf').disabled = false; $('pdf').textContent = 'PDFでダウンロード';
+  });
 
   $('make').addEventListener('click', async () => {
     $('rmsg').textContent = '';
