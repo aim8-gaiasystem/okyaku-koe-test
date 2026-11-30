@@ -56,7 +56,11 @@
   #passbox, #page-report, #pdf { display:none; }
   .pdf-sheet { width:720px; padding:4px 16px; background:#fff; color:var(--ink); font-size:15px; }
   .pdf-sheet .pdf-head { border-bottom:3px solid var(--green); padding-bottom:10px; margin-bottom:8px; }
-  .pdf-sheet .pdf-head .t { font-size:24px; font-weight:800; color:var(--green-dark); }
+  .pdf-sheet .pdf-head .o { font-size:14px; font-weight:700; color:var(--sub); }
+  .pdf-sheet .pdf-head .t { font-size:26px; font-weight:800; color:var(--green-dark); margin:2px 0; }
+  .rhead { border-bottom:3px solid var(--green); padding-bottom:8px; margin-bottom:6px; }
+  .rhead .o { font-size:13px; font-weight:700; color:var(--sub); }
+  .rhead .t { font-size:20px; font-weight:800; color:var(--green-dark); }
   .pdf-sheet .pdf-head .s { font-size:13px; color:var(--sub); }
   .pdf-sheet .st { font-size:13px; color:var(--sub); margin-top:6px; }
   .pdf-sheet .keep { break-inside:avoid; page-break-inside:avoid; }
@@ -229,7 +233,11 @@
     } catch (err) { $('rmsg').textContent = err.message; }
   });
 
+  let currentOrg = null;
+  const orgLine = () => currentOrg ? `${esc(currentOrg.company)}　${esc(currentOrg.store)}` : '';
+  const monthLabel = () => { const [y, m] = $('month').value.split('-'); return `${Number(y)}年${Number(m)}月`; };
   function render(row) {
+    currentOrg = row && row.org;
     $('pdf').style.display = row ? 'block' : 'none';
     $('pdfmsg').textContent = '';
     if (!row) { $('report').innerHTML = 'この月のレポートはまだありません。上のボタンで作れます'; return; }
@@ -262,6 +270,7 @@
 
   function renderV2(row, s, ai) {
     $('report').innerHTML = `
+      <div class="rhead"><div class="o">${orgLine()}</div><div class="t">月次レポート ${monthLabel()}</div></div>
       <div class="meta">作成：${new Date(row.created_at).toLocaleString('ja-JP')}</div>
       ${row.content.context ? `<div class="meta">踏まえたお店の事情：${esc(row.content.context)}</div>` : ''}
       <h2>今月の要点</h2>${list(ai.highlights)}
@@ -322,8 +331,10 @@
       await loadPdfLib();
       const sheet = document.createElement('div');
       sheet.className = 'pdf-sheet';
-      sheet.innerHTML = `<div class="pdf-head"><div class="t">お客様の声 月次レポート ${Number(y)}年${Number(m)}月</div>
+      sheet.innerHTML = `<div class="pdf-head"><div class="o">${orgLine()}</div>
+        <div class="t">お客様の声 月次レポート ${Number(y)}年${Number(m)}月</div>
         <div class="s">出力日：${new Date().toLocaleDateString('ja-JP')}</div></div>` + $('report').innerHTML;
+      sheet.querySelector('.rhead')?.remove();
       // 操作用のボタンは、決めた状況の文字に置きかえる
       sheet.querySelectorAll('.status').forEach((st) => {
         const on = st.querySelector('button.on');

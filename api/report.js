@@ -64,10 +64,10 @@ const SYSTEM =
   '・店員の「困りごと」は働きやすさの課題として扱い、お客様への影響とあわせて見る\n' +
   '・お店の事情（人手・予算・設備など）が与えられた場合は必ず踏まえる。事情に照らして実行が難しい行動は選ばないか、' +
   '事情の範囲でできる工夫に置き換える\n' +
-  '・今月やることは、店長が実際に動ける数に絞って最大3つ。それ以外の候補は「余力があればやること」に短く書く\n' +
+  '・今月やることは、優先度の高い順に5つ。記録から根拠を示せない行動は入れない（根拠が足りなければ5つ未満でよい）。それ以外の候補は「余力があればやること」に短く書く\n' +
   '・今月やることは、テーマに対する具体的な行動。効果（1〜5）、手軽さ（1〜5、5が最も手軽）、費用（低・中・高）、' +
   '始めやすさ（今週・今月・来月以降）を付け、担当の目安、期限、効果の確かめ方を書く\n' +
-  '・新商品・新サービスの案は2〜3つ。同じ観点で評価し、大きな投資の前に小さく試す方法を必ず書く\n' +
+  '・新商品・新サービスの案は、優先度の高い順に3つ。同じ観点で評価し、大きな投資の前に小さく試す方法を必ず書く\n' +
   '・先月の提案とその状況が与えられた場合は、記録と照らして効果を振り返る（声が減ったか、続けるべきか）\n' +
   '・原因の見立ては断定せず「〜の可能性」と書く。記録にないことを作らない。件数は与えられた記録から数える\n' +
   '・各項目は簡潔に。1つの文は60字以内\n' +
@@ -116,7 +116,7 @@ const REPORT_TOOL = {
         },
       },
       actions: {
-        type: 'array', maxItems: 3, description: '今月やること（改善）。最大3つ',
+        type: 'array', maxItems: 5, description: '今月やること（改善）。優先度の高い順に5つ',
         items: {
           type: 'object', required: ['title', 'reason', 'impact', 'ease', 'cost', 'start', 'owner', 'due', 'measure'],
           properties: {
@@ -127,7 +127,7 @@ const REPORT_TOOL = {
         },
       },
       new_services: {
-        type: 'array', maxItems: 3, description: '新商品・新サービスの案',
+        type: 'array', maxItems: 3, description: '新商品・新サービスの案。優先度の高い順に3つ',
         items: {
           type: 'object', required: ['title', 'reason', 'impact', 'ease', 'cost', 'start', 'trial', 'measure'],
           properties: { ...evalProps, trial: { type: 'string', description: 'まず小さく試す方法' } },
@@ -144,11 +144,17 @@ const REPORT_TOOL = {
           },
         },
       },
-      later: strList('余力があればやること（今月やることに入らなかった候補。各40字以内）', 4),
+      later: strList('余力があればやること（今月やることに入らなかった候補。各40字以内）', 3),
       next_checks: strList('来月確かめること', 5),
     },
   },
 };
+
+// レポートの上に出す会社名・店舗名。Vercelの環境変数 COMPANY_NAME / STORE_NAME で変えられる（未設定なら見本の名前）
+const org = () => ({
+  company: process.env.COMPANY_NAME || '株式会社サンプルマート（仮）',
+  store: process.env.STORE_NAME || 'みどり台店（仮）',
+});
 
 async function insertActions(reportId, month, ai) {
   const rows = [
@@ -185,7 +191,7 @@ export default async function handler(req, res) {
       if (!r.ok) throw new Error(`レポートの取得に失敗しました（${r.status}）`);
       const [row] = await r.json();
       if (!row) return res.status(200).json(null);
-      return res.status(200).json({ ...row, actions: await fetchActions(row.id) });
+      return res.status(200).json({ ...row, org: org(), actions: await fetchActions(row.id) });
     }
 
     if (req.method === 'POST') {
@@ -230,7 +236,7 @@ export default async function handler(req, res) {
 
       const ai = await claudeStructured({
         model: 'claude-sonnet-5-5',
-        maxTokens: 8000,
+        maxTokens: 12000,
         system: SYSTEM,
         tool: REPORT_TOOL,
         content:
@@ -248,7 +254,7 @@ export default async function handler(req, res) {
       if (!r.ok) throw new Error(`レポートの保存に失敗しました（${r.status}）`);
       const [row] = await r.json();
       const actions = await insertActions(row.id, month, ai);
-      return res.status(200).json({ ...row, actions });
+      return res.status(200).json({ ...row, org: org(), actions });
     }
 
     res.setHeader('Allow', 'GET, POST');
