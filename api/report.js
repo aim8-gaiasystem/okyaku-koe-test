@@ -98,6 +98,18 @@ const REPORT_TOOL = {
     required: ['highlights', 'themes', 'declined', 'actions', 'later', 'new_services', 'review', 'next_checks'],
     properties: {
       highlights: strList('今月の要点（各40字以内）', 3),
+      store_notes: {
+        type: 'array', maxItems: 20,
+        description: '全店レポートのときだけ書く：店舗ごとの特徴と、その店で特にやるべきこと。1店舗のレポートでは空の配列',
+        items: {
+          type: 'object', required: ['store', 'feature', 'focus'],
+          properties: {
+            store: { type: 'string', description: '店舗名' },
+            feature: { type: 'string', description: 'この店の声の特徴（他店との違い。60字以内）' },
+            focus: { type: 'string', description: 'この店で特にやるべきこと（40字以内）' },
+          },
+        },
+      },
       themes: {
         type: 'array', maxItems: 5, description: '注目テーマ（件数の多い順・影響の大きい順）',
         items: {
@@ -246,7 +258,12 @@ export default handle(async (req, res) => {
     const ai = await claudeStructured({
       model: 'claude-sonnet-5-5',
       maxTokens: 12000,
-      system: SYSTEM + (storeId ? '' : '\n・これは複数店舗をまとめた全店のレポート。店舗ごとの違いが大きい点は、店舗名を挙げて書く'),
+      system: SYSTEM + (storeId
+        ? '\n・これは1店舗のレポート。その店の店長が読んで、すぐ動ける内容にする。store_notes は空にする'
+        : '\n・これは複数店舗をまとめた全店のレポートで、本社の経営陣が読む。会社全体で共通する課題と、店舗ごとの違いの両方を示す' +
+          '\n・store_notes に、すべての店舗について特徴とやるべきことを書く' +
+          '\n・今月やることは、全店で取り組むことを優先する。特定の店だけでやることは、担当欄にその店舗名を書く' +
+          '\n・新商品・新サービスの案は、複数店舗で声があるものを優先し、まず試す店舗を書く'),
       tool: REPORT_TOOL,
       content:
         `対象：${org.company} ${org.store}\n対象月：${month}\n記録件数：${rows.length}件\n` +

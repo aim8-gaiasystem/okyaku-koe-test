@@ -382,6 +382,7 @@
       <div class="meta">作成：${new Date(row.created_at).toLocaleString('ja-JP')}</div>
       ${row.content.context ? `<div class="meta">踏まえたお店の事情：${esc(row.content.context)}</div>` : ''}
       <h2>今月の要点</h2>${list(ai.highlights)}
+      ${(ai.store_notes || []).length ? `<h2>店舗ごとの特徴</h2>${ai.store_notes.map(n => `<div class="theme"><div class="summary">${esc(n.store)}</div><div>${esc(n.feature)}</div><div><b>この店で特にやること：</b>${esc(n.focus)}</div></div>`).join('')}` : ''}
       <h2>今月やること（優先順）</h2>
       <p class="meta">効果・手軽さ・費用・始めやすさから優先順を決めています。決めたら「やる／見送り／実施済み」を押してください。翌月のレポートで振り返ります。</p>
       ${renderActions(row.actions, 'action')}
