@@ -359,7 +359,7 @@
         margin: [10, 8, 12, 8],
         filename: `月次レポート_${month}.pdf`,
         image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 760 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         pagebreak: { mode: ['css', 'legacy'], avoid: ['.keep', '.act', '.theme', '.stat', '.bar', 'li', '.rv'] },
       }).from(sheet).save();
