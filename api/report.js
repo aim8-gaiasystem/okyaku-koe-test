@@ -1,8 +1,9 @@
 // 月次レポート：作成と取得（Vercel Functions）
-// GET  /api/report?month=2026-10 … その月の最新レポートと、提案（actions）を返す
-// POST /api/report  {month:"2026-10"} … その月の声をAIで分析してレポートを作り、提案と一緒に保存する
+// GET  /api/report?month=2026-10&store=all|<店舗ID> … その月・その店（または全店）の最新レポートと、提案（actions）を返す
+// POST /api/report  {month:"2026-10", store, context} … その月の声をAIで分析してレポートを作り、提案と一緒に保存する
+// ログインが必要。店長は自分の店だけ、本社は全店と各店を見られる
 
-import { CATEGORIES, guard, supabase, claudeStructured } from './_lib.js';
+import { CATEGORIES, HttpError, handle, getContext, resolveStore, supabase, claudeStructured } from './_lib.js';
 
 export const config = { maxDuration: 120 };
 
@@ -21,16 +22,20 @@ function monthRange(month) {
   return { start, end, prevStart, prevMonth };
 }
 
-async function fetchVoices(from, to) {
-  const q = `voices?select=*&created_at=gte.${encodeURIComponent(from)}&created_at=lt.${encodeURIComponent(to)}&order=created_at.asc&limit=1000`;
+// scope = { companyId, storeId }。storeId が null なら全店
+const voiceScope = ({ companyId, storeId }) => `company_id=eq.${companyId}${storeId ? `&store_id=eq.${storeId}` : ''}`;
+const reportScope = ({ companyId, storeId }) => `company_id=eq.${companyId}&store_id=${storeId ? `eq.${storeId}` : 'is.null'}`;
+
+async function fetchVoices(scope, from, to) {
+  const q = `voices?select=*&${voiceScope(scope)}&created_at=gte.${encodeURIComponent(from)}&created_at=lt.${encodeURIComponent(to)}&order=created_at.asc&limit=1000`;
   const r = await supabase(q);
   if (!r.ok) throw new Error(`声の取得に失敗しました（${r.status}）`);
   return r.json();
 }
 
 // 前月のレポートで出した提案と、その状況（やる／見送り／実施済み）を取る
-async function fetchPrevActions(prevMonth) {
-  const r = await supabase(`reports?select=id&month=eq.${prevMonth}&order=created_at.desc&limit=1`);
+async function fetchPrevActions(scope, prevMonth) {
+  const r = await supabase(`reports?select=id&${reportScope(scope)}&month=eq.${prevMonth}&order=created_at.desc&limit=1`);
   if (!r.ok) return [];
   const [rep] = await r.json();
   if (!rep) return [];
@@ -150,17 +155,14 @@ const REPORT_TOOL = {
   },
 };
 
-// レポートの上に出す会社名・店舗名。Vercelの環境変数 COMPANY_NAME / STORE_NAME で変えられる（未設定なら見本の名前）
-const org = () => ({
-  company: process.env.COMPANY_NAME || '株式会社サンプルマート（仮）',
-  store: process.env.STORE_NAME || 'みどり台店（仮）',
-});
-
-async function insertActions(reportId, month, ai) {
+async function insertActions(scope, reportId, month, ai) {
   const rows = [
     ...(ai.actions || []).map((d) => ({ kind: 'action', d })),
     ...(ai.new_services || []).map((d) => ({ kind: 'service', d })),
-  ].map(({ kind, d }) => ({ report_id: reportId, month, kind, title: d.title, data: { ...d, score: score(d) } }));
+  ].map(({ kind, d }) => ({
+    report_id: reportId, month, kind, title: d.title, data: { ...d, score: score(d) },
+    company_id: scope.companyId, store_id: scope.storeId,
+  }));
   if (!rows.length) return [];
   const r = await supabase('actions', {
     method: 'POST',
@@ -179,87 +181,91 @@ async function fetchActions(reportId) {
   return r.ok ? r.json() : [];
 }
 
-export default async function handler(req, res) {
-  if (guard(req, res, 'admin')) return;
+export default handle(async (req, res) => {
+  const ctx = await getContext(req);
+  if (!ctx.companyId) throw new HttpError(400, 'まだ会社が登録されていません');
+  const src = req.method === 'GET' ? (req.query || {}) : (req.body || {});
+  const month = String(src.month || '');
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, '月を選んでください');
+  const storeId = resolveStore(ctx, src.store);
+  const scope = { companyId: ctx.companyId, storeId };
+  const storeName = storeId ? (ctx.stores.find((x) => x.id === storeId) || {}).name : '全店';
+  const org = { company: ctx.company.name, store: storeName };
 
-  try {
-    const month = String((req.method === 'GET' ? req.query.month : req.body && req.body.month) || '');
-    if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: '月を選んでください' });
-
-    if (req.method === 'GET') {
-      const r = await supabase(`reports?select=*&month=eq.${month}&order=created_at.desc&limit=1`);
-      if (!r.ok) throw new Error(`レポートの取得に失敗しました（${r.status}）`);
-      const [row] = await r.json();
-      if (!row) return res.status(200).json(null);
-      return res.status(200).json({ ...row, org: org(), actions: await fetchActions(row.id) });
-    }
-
-    if (req.method === 'POST') {
-      const context = String((req.body && req.body.context) || '').trim().slice(0, 500);
-      const { start, end, prevStart, prevMonth } = monthRange(month);
-      const rows = await fetchVoices(start, end);
-      if (!rows.length) return res.status(400).json({ error: 'この月の記録がありません' });
-      const prevRows = await fetchVoices(prevStart, start);
-      const prevActions = await fetchPrevActions(prevMonth);
-
-      const stats = {
-        total: rows.length,
-        prevTotal: prevRows.length,
-        byCategory: countBy(rows, 'category'),
-        prevByCategory: countBy(prevRows, 'category'),
-        bySection: countBy(rows, 'section'),
-        byOutcome: countBy(rows, 'outcome'),
-        bySource: countBy(rows.map((r) => ({ s: r.source === 'customer' ? 'お客様から' : '店員から' })), 's'),
-        byKind: countBy(rows.map((r) => ({ k: r.kind || 'お客様の声' })), 'k'),
-        rating: (() => {
-          const xs = rows.map((r) => r.rating).filter((n) => n >= 1 && n <= 5);
-          return xs.length ? { count: xs.length, avg: Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 } : null;
-        })(),
-      };
-
-      const lines = rows.map((r, i) => {
-        const tags = [
-          r.source === 'customer' ? 'お客様から直接' : '店員の記録',
-          `種類:${r.kind || 'お客様の声'}`,
-          `分類:${r.category || '未分類'}`,
-          r.section && `売場:${r.section}`,
-          r.outcome && `対応:${r.outcome}`,
-          r.item && `商品:${r.item}`,
-          r.rating && `満足度:${r.rating}/5`,
-        ].filter(Boolean).map((t) => `[${t}]`).join('');
-        return `${i + 1}. ${tags} ${r.content}`;
-      });
-      const prevText = prevActions.length
-        ? `\n\n【先月（${prevMonth}）の提案と状況】\n` +
-          prevActions.map((a) => `・${a.title}（${a.kind === 'service' ? '新サービス案' : '改善'}）：${a.status}`).join('\n')
-        : '';
-
-      const ai = await claudeStructured({
-        model: 'claude-sonnet-5-5',
-        maxTokens: 12000,
-        system: SYSTEM,
-        tool: REPORT_TOOL,
-        content:
-          `対象月：${month}\n記録件数：${rows.length}件\n` +
-          (context ? `\n【お店の事情】\n${context}\n` : '') +
-          `\n${lines.join('\n')}${prevText}`,
-      });
-
-      const content = { stats, ai, context, categories: CATEGORIES, version: 2 };
-      const r = await supabase('reports', {
-        method: 'POST',
-        headers: { Prefer: 'return=representation' },
-        body: JSON.stringify({ month, content }),
-      });
-      if (!r.ok) throw new Error(`レポートの保存に失敗しました（${r.status}）`);
-      const [row] = await r.json();
-      const actions = await insertActions(row.id, month, ai);
-      return res.status(200).json({ ...row, org: org(), actions });
-    }
-
-    res.setHeader('Allow', 'GET, POST');
-    return res.status(405).json({ error: 'この操作はできません' });
-  } catch (e) {
-    return res.status(500).json({ error: e.message });
+  if (req.method === 'GET') {
+    const r = await supabase(`reports?select=*&${reportScope(scope)}&month=eq.${month}&order=created_at.desc&limit=1`);
+    if (!r.ok) throw new HttpError(500, `レポートの取得に失敗しました（${r.status}）`);
+    const [row] = await r.json();
+    if (!row) return res.status(200).json(null);
+    return res.status(200).json({ ...row, org, actions: await fetchActions(row.id) });
   }
-}
+
+  if (req.method === 'POST') {
+    const context = String(src.context || '').trim().slice(0, 500);
+    const { start, end, prevStart, prevMonth } = monthRange(month);
+    const rows = await fetchVoices(scope, start, end);
+    if (!rows.length) throw new HttpError(400, 'この月の記録がありません');
+    const prevRows = await fetchVoices(scope, prevStart, start);
+    const prevActions = await fetchPrevActions(scope, prevMonth);
+    const names = Object.fromEntries(ctx.stores.map((x) => [x.id, x.name]));
+
+    const stats = {
+      total: rows.length,
+      prevTotal: prevRows.length,
+      byCategory: countBy(rows, 'category'),
+      prevByCategory: countBy(prevRows, 'category'),
+      bySection: countBy(rows, 'section'),
+      byOutcome: countBy(rows, 'outcome'),
+      bySource: countBy(rows.map((r) => ({ s: r.source === 'customer' ? 'お客様から' : '店員から' })), 's'),
+      byKind: countBy(rows.map((r) => ({ k: r.kind || 'お客様の声' })), 'k'),
+      byStore: storeId ? null : countBy(rows.map((r) => ({ n: names[r.store_id] || 'その他' })), 'n'),
+      rating: (() => {
+        const xs = rows.map((r) => r.rating).filter((n) => n >= 1 && n <= 5);
+        return xs.length ? { count: xs.length, avg: Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 } : null;
+      })(),
+    };
+
+    const lines = rows.map((r, i) => {
+      const tags = [
+        !storeId && `店舗:${names[r.store_id] || 'その他'}`,
+        r.source === 'customer' ? 'お客様から直接' : '店員の記録',
+        `種類:${r.kind || 'お客様の声'}`,
+        `分類:${r.category || '未分類'}`,
+        r.section && `売場:${r.section}`,
+        r.outcome && `対応:${r.outcome}`,
+        r.item && `商品:${r.item}`,
+        r.rating && `満足度:${r.rating}/5`,
+      ].filter(Boolean).map((t) => `[${t}]`).join('');
+      return `${i + 1}. ${tags} ${r.content}`;
+    });
+    const prevText = prevActions.length
+      ? `\n\n【先月（${prevMonth}）の提案と状況】\n` +
+        prevActions.map((a) => `・${a.title}（${a.kind === 'service' ? '新サービス案' : '改善'}）：${a.status}`).join('\n')
+      : '';
+
+    const ai = await claudeStructured({
+      model: 'claude-sonnet-5-5',
+      maxTokens: 12000,
+      system: SYSTEM + (storeId ? '' : '\n・これは複数店舗をまとめた全店のレポート。店舗ごとの違いが大きい点は、店舗名を挙げて書く'),
+      tool: REPORT_TOOL,
+      content:
+        `対象：${org.company} ${org.store}\n対象月：${month}\n記録件数：${rows.length}件\n` +
+        (context ? `\n【お店の事情】\n${context}\n` : '') +
+        `\n${lines.join('\n')}${prevText}`,
+    });
+
+    const content = { stats, ai, context, categories: CATEGORIES, version: 2 };
+    const r = await supabase('reports', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ month, content, company_id: ctx.companyId, store_id: storeId }),
+    });
+    if (!r.ok) throw new HttpError(500, `レポートの保存に失敗しました（${r.status}）`);
+    const [row] = await r.json();
+    const actions = await insertActions(scope, row.id, month, ai);
+    return res.status(200).json({ ...row, org, actions });
+  }
+
+  res.setHeader('Allow', 'GET, POST');
+  throw new HttpError(405, 'この操作はできません');
+});

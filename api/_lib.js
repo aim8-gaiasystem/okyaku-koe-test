@@ -28,30 +28,117 @@ export function keyProblem() {
   return '';
 }
 
-// 合言葉から役割を決める。admin（管理者）は staff（入力）の操作もできる
-export function roleOf(req) {
-  const given = req.headers['x-passcode'] || '';
-  const admin = process.env.ADMIN_PASSCODE;
-  const staff = process.env.APP_PASSCODE;
-  if (admin && given === admin) return 'admin';
-  if (!staff || given === staff) return 'staff';
-  return null;
+// 画面に返すエラー。status はHTTPの番号（401＝ログインが必要、403＝権限がない など）
+export class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
 }
 
-// 合言葉とキーの確認。need は 'staff' または 'admin'。問題があれば応答を返して true を返す
-export function guard(req, res, need = 'staff') {
-  const problem = keyProblem();
-  if (problem) { res.status(500).json({ error: problem }); return true; }
-  if (need === 'admin' && !process.env.ADMIN_PASSCODE) {
-    res.status(500).json({ error: 'Vercelに ADMIN_PASSCODE（管理者用の合言葉）が設定されていません' });
-    return true;
+// 各APIの入口。エラーを画面向けの文に変えて返す
+export function handle(fn) {
+  return async (req, res) => {
+    try {
+      const problem = keyProblem();
+      if (problem) throw new HttpError(500, problem);
+      await fn(req, res);
+    } catch (e) {
+      if (!(e instanceof HttpError)) console.error(e);
+      res.status(e.status || 500).json({ error: e.message || 'エラーが発生しました' });
+    }
+  };
+}
+
+export const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
+const isToken = (v) => /^[0-9a-f]{32}$/i.test(String(v || ''));
+
+// Supabaseのログイン機能（Auth）を呼ぶ。userToken を渡すと、その人として呼ぶ
+export function authApi(path, { method = 'GET', body, userToken } = {}) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const auth = userToken
+    ? { Authorization: `Bearer ${userToken}` }
+    : (key && key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {});
+  return fetch(`${process.env.SUPABASE_URL}/auth/v1/${path}`, {
+    method,
+    headers: { apikey: key, ...auth, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+async function rows(path) {
+  const r = await supabase(path);
+  if (!r.ok) {
+    const detail = await r.text();
+    console.error('select failed', path, r.status, detail);
+    if (/relation .* does not exist|column .* does not exist|Could not find/i.test(detail)) {
+      throw new HttpError(500, 'Supabaseの表がまだ新しい形になっていません。sql/05_companies_stores_login.sql を実行してください');
+    }
+    throw new HttpError(500, `データの取得に失敗しました（${r.status}）`);
   }
-  const role = roleOf(req);
-  if (!role || (need === 'admin' && role !== 'admin')) {
-    res.status(401).json({ error: '合言葉が違います' });
-    return true;
+  return r.json();
+}
+
+const superEmails = () => (process.env.SUPER_ADMIN_EMAILS || '')
+  .split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+
+// ログインしている人と、その人が見られる会社・店舗を調べる
+// 戻り値：{ user, role: 'super'|'hq'|'manager', companyId, company, stores, memberStoreId }
+export async function getContext(req) {
+  const h = String(req.headers.authorization || '');
+  const token = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!token) throw new HttpError(401, 'ログインしてください');
+  const u = await authApi('user', { userToken: token });
+  if (!u.ok) throw new HttpError(401, 'ログインの有効期限が切れました。もう一度ログインしてください');
+  const user = await u.json();
+  const email = String(user.email || '').toLowerCase();
+  const isSuper = superEmails().includes(email);
+  const [member] = await rows(`members?select=*&user_id=eq.${user.id}`);
+
+  let role; let companyId;
+  if (isSuper) {
+    role = 'super';
+    const asked = String(req.headers['x-company-id'] || '');
+    companyId = isUuid(asked) ? asked : (member && member.company_id);
+    if (!companyId) {
+      const [first] = await rows('companies?select=id&order=created_at.asc&limit=1');
+      companyId = first && first.id;
+    }
+  } else if (member) {
+    role = member.role;
+    companyId = member.company_id;
+  } else {
+    throw new HttpError(403, 'このアカウントは、まだどの会社にも登録されていません');
   }
-  return false;
+
+  let company = null; let stores = [];
+  if (companyId) {
+    [company] = await rows(`companies?select=id,name&id=eq.${companyId}`);
+    if (!company) throw new HttpError(404, '会社が見つかりません');
+    stores = await rows(`stores?select=id,name,staff_token,customer_token&company_id=eq.${companyId}&order=created_at.asc`);
+  }
+  if (role === 'manager') {
+    stores = stores.filter((s) => member && s.id === member.store_id);
+    if (!stores.length) throw new HttpError(403, '担当の店舗が設定されていません。本社の方に設定を頼んでください');
+  }
+  return { user: { id: user.id, email }, role, isSuper, companyId, company, stores, memberStoreId: member && member.store_id };
+}
+
+// 画面で選んだ店舗を確かめる。'all' または空は全店（店長は自分の店）。見られない店なら 403
+export function resolveStore(ctx, value) {
+  const v = String(value || 'all');
+  if (v === 'all') return ctx.role === 'manager' ? ctx.stores[0].id : null;
+  if (!isUuid(v) || !ctx.stores.some((s) => s.id === v)) throw new HttpError(403, 'この店舗のデータは見られません');
+  return v;
+}
+
+export const canManage = (ctx) => ctx.role === 'hq' || ctx.role === 'super';
+
+// 店員さん用・お客様用の専用リンクの鍵から、店舗と会社を調べる
+export async function storeByToken(kind, token) {
+  if (!isToken(token)) return null;
+  const col = kind === 'staff' ? 'staff_token' : 'customer_token';
+  const [store] = await rows(`stores?select=id,name,company_id&${col}=eq.${token}`);
+  if (!store) return null;
+  const [company] = await rows(`companies?select=id,name&id=eq.${store.company_id}`);
+  return { ...store, company_name: company ? company.name : '' };
 }
 
 export function supabase(path, init = {}) {
@@ -66,7 +153,7 @@ export function supabase(path, init = {}) {
 }
 
 export async function claude({ model, system, content, maxTokens }) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await fetch(`${process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}/v1/messages`, {
     method: 'POST',
     headers: {
       'x-api-key': process.env.ANTHROPIC_API_KEY,
@@ -82,7 +169,7 @@ export async function claude({ model, system, content, maxTokens }) {
 
 // 決まった形式（JSON）で必ず答えさせる呼び出し方。tool の input_schema に沿った結果を返す
 export async function claudeStructured({ model, system, content, maxTokens, tool }) {
-  const call = (toolChoice) => fetch('https://api.anthropic.com/v1/messages', {
+  const call = (toolChoice) => fetch(`${process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'}/v1/messages`, {
     method: 'POST',
     headers: {
       'x-api-key': process.env.ANTHROPIC_API_KEY,
@@ -136,17 +223,6 @@ export function maskPersonal(text) {
     .replace(/(\+?81[-\s]?|0)\d{1,4}[-\s(（]?\d{1,4}[-\s)）]?\d{3,4}/g, '［電話番号］');
 }
 
-// 店の一覧。Vercelの環境変数 STORES に「honten:本店,ekimae:駅前店」の形で書く。未設定なら main（本店）だけ
-export function stores() {
-  const raw = process.env.STORES || 'main:本店';
-  const out = {};
-  for (const part of raw.split(',')) {
-    const [code, name] = part.split(':').map((x) => (x || '').trim());
-    if (/^[a-z0-9-]{1,30}$/.test(code)) out[code] = name || code;
-  }
-  return out;
-}
-
 // 送信元（IPアドレス）を元に戻せない形にする。いたずらの回数制限にだけ使う
 export function ipHash(req) {
   const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
@@ -173,14 +249,14 @@ function storage(path, init = {}) {
 }
 
 // 画面から届いた写真（data:image/jpeg;base64,...）を、非公開の置き場に保存して場所を返す
-export async function savePhoto(dataUrl) {
+export async function savePhoto(dataUrl, prefix = 'misc') {
   const m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
   if (!m) throw new Error('写真の形式が読み取れませんでした');
   const bytes = Buffer.from(m[3], 'base64');
   if (bytes.length > 3 * 1024 * 1024) throw new Error('写真が大きすぎます');
   const ext = m[2] === 'jpeg' ? 'jpg' : m[2];
   const now = new Date(Date.now() + 9 * 3600 * 1000).toISOString();
-  const path = `${now.slice(0, 7)}/${now.slice(0, 10)}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+  const path = `${prefix}/${now.slice(0, 7)}/${now.slice(0, 10)}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
   const upload = () => storage(`object/${PHOTO_BUCKET}/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': m[1], 'x-upsert': 'false' },

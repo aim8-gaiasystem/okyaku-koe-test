@@ -12,7 +12,7 @@
   .bar-top .in { max-width:720px; }
   h2 { font-size:18px; margin:20px 0 8px; }
   .tabs { display:flex; gap:8px; margin-bottom:16px; }
-  .tabs button { flex:1; margin:0; padding:12px; font-size:16px; background:#fff; color:var(--ink); border:2px solid var(--line); border-radius:12px; box-shadow:none; }
+  .tabs button { flex:1; margin:0; padding:12px 4px; font-size:15px; white-space:nowrap; background:#fff; color:var(--ink); border:2px solid var(--line); border-radius:12px; box-shadow:none; }
   .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
     label.ttl:first-child { margin-top:0; }
   .item { border-top:1px solid var(--line); padding:14px 0; display:flex; gap:12px; }
@@ -53,7 +53,26 @@
   .status button { flex:1; margin:0; padding:8px 4px; font-size:14px; font-weight:normal; background:#fff; color:var(--ink); border:2px solid var(--line); border-radius:10px; }
   .status button.on { background:var(--soft); color:var(--green-dark); border-color:var(--green); font-weight:bold; }
   .rv { border-left:4px solid #8c959f; padding:4px 0 4px 12px; margin:8px 0; font-size:15px; }
-  #passbox, #page-report, #pdf { display:none; }
+  #login, #app, #page-report, #page-settings, #pdf, #superbar, #toplink { display:none; }
+  .who { margin-left:auto; text-align:right; font-size:12px; line-height:1.4; }
+  .who button { margin-top:4px; padding:4px 10px; font-size:12px; border:1px solid rgba(255,255,255,.6); background:transparent; color:#fff; border-radius:999px; }
+  .scope { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+  .scope label { font-weight:700; font-size:14px; white-space:nowrap; }
+  .scope select { flex:1; }
+  .set h3 { margin:0 0 10px; font-size:17px; }
+  .set .row2 { display:flex; gap:8px; margin-top:8px; }
+  .set .row2 > * { margin:0; }
+  .set .row2 input, .set .row2 select { flex:1; min-width:0; }
+  .sbtn { flex:none; padding:10px 14px; font-size:14px; font-weight:700; border-radius:10px; border:2px solid var(--green); background:#fff; color:var(--green-dark); }
+  .sbtn.danger { border-color:var(--red); color:var(--red); }
+  .sbtn.fill { background:var(--green); color:#fff; }
+  .storebox, .memberbox { border:1px solid var(--line); border-radius:12px; padding:12px; margin:10px 0; }
+  .linkrow { margin-top:10px; }
+  .linkrow .lbl { font-size:13px; color:var(--sub); font-weight:700; }
+  .linkrow input { font-size:13px; padding:8px 10px; }
+  .role { display:inline-block; font-size:12px; padding:2px 10px; border-radius:999px; background:var(--green-soft); color:var(--green-dark); font-weight:700; margin-right:6px; }
+  .okmsg { color:var(--green-dark); font-size:14px; min-height:1em; margin-top:6px; }
+  .item .storetag { font-size:12px; color:var(--sub); }
   .pdf-sheet { width:720px; padding:4px 16px; background:#fff; color:var(--ink); font-size:15px; text-spacing-trim:space-all; font-kerning:none; font-feature-settings:normal; }
   .pdf-sheet * { text-spacing-trim:space-all; }
   .pdf-sheet .pdf-head { border-bottom:3px solid var(--green); padding-bottom:10px; margin-bottom:8px; }
@@ -72,26 +91,41 @@
 <header class="bar-top">
   <div class="in">
     <div class="logo">声</div>
-    <div><h1>お客様の声メモ</h1><div class="small">管理者</div></div>
+    <div><h1>お客様の声メモ</h1><div class="small" id="companyname">管理者</div></div>
+    <div class="who" id="who" style="display:none"><span id="whoemail"></span><br><button type="button" id="logout">ログアウト</button></div>
   </div>
 </header>
 <main>
 
-  <div class="card" id="passbox">
-    <label class="ttl" for="pass">管理者の合言葉</label>
-    <input id="pass" type="password" autocomplete="off">
-    <button class="btn green" id="passbtn" type="button">開く</button>
+  <div class="card" id="login">
+    <p class="step" style="margin-top:0">ログイン</p>
+    <label class="ttl" for="email">メールアドレス</label>
+    <input id="email" type="text" inputmode="email" autocomplete="username">
+    <label class="ttl" for="password">パスワード</label>
+    <input id="password" type="password" autocomplete="current-password">
+    <button class="btn green" id="loginbtn" type="button">ログイン</button>
+    <div class="msg" id="loginmsg"></div>
+    <p class="note">パスワードを忘れた場合は、本社の担当の方に再設定を頼んでください。</p>
   </div>
+
+  <div id="app">
+  <div class="card" id="superbar">
+    <div class="scope"><label for="company-sel">会社</label><select id="company-sel"></select></div>
+    <p class="note" style="margin:0">ガイアシステムの管理者として、どの会社のデータを見るか選べます</p>
+  </div>
+
+  <div class="scope" id="storebar"><label for="store-sel">表示する店舗</label><select id="store-sel"></select></div>
 
   <div class="tabs">
     <button type="button" id="tab-record" class="on">集まった声</button>
     <button type="button" id="tab-report">月次レポート</button>
+    <button type="button" id="tab-settings">設定</button>
   </div>
 
   <section id="page-record">
-    <div class="toplink">
-      <a href="/" target="_blank">店員さんの入力画面</a>
-      <a href="/koe.html" target="_blank">お客様用の画面</a>
+    <div class="toplink" id="toplink">
+      <a id="staff-link" href="/" target="_blank">店員さんの入力画面</a>
+      <a id="customer-link" href="/koe.html" target="_blank">お客様用の画面</a>
     </div>
     <div class="card">
       <div class="filters">
@@ -115,6 +149,58 @@
     <button class="btn green" id="pdf" type="button">PDFでダウンロード</button>
     <div class="msg" id="pdfmsg"></div>
   </section>
+
+  <section id="page-settings">
+    <div class="manage">
+      <div class="card set">
+        <h3>会社名</h3>
+        <div class="row2"><input id="set-company" type="text" maxlength="60"><button class="sbtn" type="button" id="save-company">保存</button></div>
+        <div class="okmsg" id="msg-company"></div>
+      </div>
+
+      <div class="card set">
+        <h3>店舗と専用リンク</h3>
+        <p class="note" style="margin-top:0">店員さん用リンクは店員さんだけに、お客様用リンクはアプリやQRコードで公開します。リンクが外にもれたときは「作り直す」を押すと、古いリンクは使えなくなります。</p>
+        <div id="store-list"></div>
+        <div class="row2"><input id="new-store" type="text" maxlength="60" placeholder="新しい店舗名（例：駅前店）"><button class="sbtn fill" type="button" id="add-store">店舗を追加</button></div>
+        <div class="msg" id="msg-store"></div>
+      </div>
+
+      <div class="card set">
+        <h3>ログインできる人</h3>
+        <p class="note" style="margin-top:0">本社：全店のデータとレポートを見られ、設定を変えられます。店長：自分の店のデータとレポートだけ見られます。</p>
+        <div id="member-list"></div>
+        <h3 style="margin-top:16px">人を追加する</h3>
+        <label class="ttl" for="m-email">メールアドレス</label>
+        <input id="m-email" type="text" inputmode="email" autocomplete="off">
+        <label class="ttl" for="m-pass">最初のパスワード（8文字以上。本人に伝えてください）</label>
+        <input id="m-pass" type="text" autocomplete="off">
+        <div class="row2">
+          <select id="m-role"><option value="manager">店長</option><option value="hq">本社</option></select>
+          <select id="m-store"></select>
+        </div>
+        <button class="btn green" type="button" id="add-member">追加する</button>
+        <div class="msg" id="msg-member"></div>
+      </div>
+    </div>
+
+    <div class="card set">
+      <h3>自分のパスワードを変える</h3>
+      <div class="row2"><input id="my-pass" type="password" autocomplete="new-password" placeholder="新しいパスワード（8文字以上）"><button class="sbtn" type="button" id="save-my-pass">変更</button></div>
+      <div class="msg" id="msg-mypass"></div>
+    </div>
+
+    <div class="card set" id="super-add">
+      <h3>会社を追加する（ガイアシステムの管理者だけ）</h3>
+      <label class="ttl" for="c-name">会社名</label><input id="c-name" type="text" maxlength="60">
+      <label class="ttl" for="c-store">最初の店舗名</label><input id="c-store" type="text" maxlength="60">
+      <label class="ttl" for="c-email">本社の担当者のメールアドレス（任意）</label><input id="c-email" type="text" inputmode="email" autocomplete="off">
+      <label class="ttl" for="c-pass">本社の担当者の最初のパスワード（8文字以上）</label><input id="c-pass" type="text" autocomplete="off">
+      <button class="btn green" type="button" id="add-company">会社を追加</button>
+      <div class="msg" id="msg-cadd"></div>
+    </div>
+  </section>
+  </div>
 </main>
 <div class="lightbox" id="lightbox"><img id="lightbox-img" alt="写真"></div>
 <script src="/common.js"></script>
@@ -122,9 +208,16 @@
   const SECTIONS = ['惣菜','青果','鮮魚','精肉','日配','加工食品','日用品','レジ','駐車場','その他'];
   const OUTCOMES = ['対応できた','お断りした','その他'];
   const $ = (id) => document.getElementById(id);
-  let passcode = '';
-  try { passcode = localStorage.getItem('adminPasscode') || ''; } catch (e) {}
   let rows = [], fSource = '', fKind = '';
+  let me = null;            // ログインした人の情報（役割・会社・店舗）
+  let storeSel = 'all';     // 表示する店舗（all＝全店）
+  const ls = {
+    get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+    set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} },
+  };
+  let session = null;
+  try { session = JSON.parse(ls.get('session') || 'null'); } catch (e) {}
+  let companyPick = ls.get('companyPick');
 
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
@@ -141,16 +234,29 @@
   chips($('f-source'), ['店員から', 'お客様から'], v => { fSource = v; draw(); });
   chips($('f-kind'), ['お客様の声', 'ありません', '困りごと', 'アイデア', '欲しい商品', 'ご意見・ご要望'], v => { fKind = v; draw(); });
 
-  async function api(path, method, body) {
-    const res = await fetch(path, {
-      method,
-      headers: { 'Content-Type': 'application/json', 'x-passcode': passcode },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+  // ログインの鍵をつけてAPIを呼ぶ。鍵の期限が切れていたら1回だけ新しくしてやり直す
+  async function api(path, method, body, retried) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (session) headers.Authorization = `Bearer ${session.access_token}`;
+    if (companyPick) headers['x-company-id'] = companyPick;
+    const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401) { $('passbox').style.display = 'block'; throw new Error('管理者の合言葉を入力してください'); }
+    if (res.status === 401 && !retried && session && session.refresh_token) {
+      const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'refresh', refresh_token: session.refresh_token }) });
+      if (r.ok) { setSession(await r.json()); return api(path, method, body, true); }
+    }
+    if (res.status === 401) { showLogin(data.error); throw new Error(data.error || 'ログインしてください'); }
     if (!res.ok) throw new Error(data.error || 'エラーが発生しました');
     return data;
+  }
+  function setSession(s) { session = s; ls.set('session', s ? JSON.stringify(s) : ''); }
+  function showLogin(message) {
+    setSession(null); me = null;
+    $('app').style.display = 'none'; $('who').style.display = 'none';
+    $('login').style.display = 'block';
+    $('loginmsg').textContent = message && message !== 'ログインしてください' ? message : '';
+    $('companyname').textContent = '管理者';
   }
 
   const KIND_COLOR = { 'お客様の声': '', 'ありません': 'red', '困りごと': 'orange', 'アイデア': 'yellow', '欲しい商品': 'red', 'ご意見・ご要望': 'blue' };
@@ -163,6 +269,7 @@
       return `
       <div class="item">
         <div class="body">
+          ${storeSel === 'all' && me && me.stores.length > 1 && r.store_name ? `<div class="storetag">${esc(r.store_name)}</div>` : ''}
           <span class="tag ${r.source === 'customer' ? 'blue' : 'gray'}">${r.source === 'customer' ? 'お客様から' : '店員から'}</span><span class="tag ${KIND_COLOR[k] ?? ''}">${esc(k)}</span><span class="tag gray">${esc(r.category || '未分類')}</span>${r.section ? `<span class="tag gray">${esc(r.section)}</span>` : ''}${r.outcome ? `<span class="tag ${r.outcome === 'お断りした' ? 'red' : 'gray'}">${esc(r.outcome)}</span>` : ''}
           <div class="summary">${esc(r.summary || '')}</div>
           ${r.item ? `<div class="raw"><b>商品：</b>${esc(r.item)}</div>` : ''}
@@ -174,9 +281,9 @@
   }
 
   async function load() {
+    $('list').textContent = '読み込み中…';
     try {
-      rows = await api('/api/voices', 'GET');
-      $('passbox').style.display = 'none';
+      rows = await api(`/api/voices?store=${encodeURIComponent(storeSel)}`, 'GET');
       draw();
     } catch (e) { $('list').textContent = e.message; }
   }
@@ -289,6 +396,7 @@
         ${s.bySource ? `<div>お客様から直接<b>${s.bySource['お客様から'] || 0}件</b></div>` : ''}
         ${s.rating ? `<div>お客様の満足度<b>${s.rating.avg} / 5</b><span class="meta">${s.rating.count}件の平均</span></div>` : ''}
       </div>
+      ${s.byStore && Object.keys(s.byStore).length > 1 ? `<h2>店舗ごと</h2>${bars(s.byStore)}` : ''}
       ${s.byKind ? `<h2>声の種類ごと</h2>${bars(s.byKind)}` : ''}
       <h2>分類ごと</h2>${bars(s.byCategory, s.prevByCategory)}
       <h2>売場ごと</h2>${bars(s.bySection)}
@@ -306,7 +414,7 @@
 
   async function loadReport() {
     $('rmsg').textContent = '';
-    try { render(await api(`/api/report?month=${$('month').value}`, 'GET')); }
+    try { render(await api(`/api/report?month=${$('month').value}&store=${encodeURIComponent(storeSel)}`, 'GET')); }
     catch (e) { $('report').textContent = e.message; $('pdf').style.display = 'none'; }
   }
 
@@ -358,7 +466,7 @@
       });
       await html2pdf().set({
         margin: [10, 8, 12, 8],
-        filename: `月次レポート_${month}.pdf`,
+        filename: `月次レポート_${month}_${(currentOrg && currentOrg.store) || ''}.pdf`.replace(/[\\/:*?"<>|\s]/g, ''),
         image: { type: 'jpeg', quality: 0.95 },
         html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
@@ -374,33 +482,184 @@
     $('make').disabled = true; $('make').textContent = 'AIが分析中…（1分ほど）';
     const context = $('context').value.trim();
     try { localStorage.setItem('context', context); } catch (e) {}
-    try { render(await api('/api/report', 'POST', { month: $('month').value, context })); }
+    try { render(await api('/api/report', 'POST', { month: $('month').value, store: storeSel, context })); }
     catch (e) { $('rmsg').textContent = e.message; }
     $('make').disabled = false; $('make').textContent = 'この月のレポートを作る';
   });
   $('month').addEventListener('change', loadReport);
 
-  function show(tab) {
-    const rec = tab === 'record';
-    $('page-record').style.display = rec ? 'block' : 'none';
-    $('page-report').style.display = rec ? 'none' : 'block';
-    $('tab-record').classList.toggle('on', rec);
-    $('tab-report').classList.toggle('on', !rec);
-    if (!rec) loadReport();
+  let tab = 'record';
+  function show(t) {
+    tab = t;
+    ['record', 'report', 'settings'].forEach((x) => {
+      $(`page-${x}`).style.display = x === t ? 'block' : 'none';
+      $(`tab-${x}`).classList.toggle('on', x === t);
+    });
+    $('storebar').style.display = t === 'settings' ? 'none' : 'flex';
+    if (t === 'record') load();
+    if (t === 'report') loadReport();
+    if (t === 'settings') drawSettings();
   }
   $('tab-record').addEventListener('click', () => show('record'));
   $('tab-report').addEventListener('click', () => show('report'));
+  $('tab-settings').addEventListener('click', () => show('settings'));
 
-  $('passbtn').addEventListener('click', () => {
-    passcode = $('pass').value;
-    try { localStorage.setItem('adminPasscode', passcode); } catch (e) {}
-    load();
+  // ---- ログイン ----
+  $('loginbtn').addEventListener('click', async () => {
+    $('loginmsg').textContent = '';
+    $('loginbtn').disabled = true; $('loginbtn').textContent = 'ログインしています…';
+    try {
+      const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', email: $('email').value.trim(), password: $('password').value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'ログインできませんでした');
+      setSession(d); $('password').value = '';
+      await start();
+    } catch (e) { if (me) $('loginmsg').textContent = e.message; else showLogin(e.message); }
+    $('loginbtn').disabled = false; $('loginbtn').textContent = 'ログイン';
+  });
+  $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginbtn').click(); });
+  $('logout').addEventListener('click', () => { ls.set('companyPick', ''); companyPick = ''; showLogin(); });
+
+  const ROLE = { super: 'ガイアシステム管理者', hq: '本社', manager: '店長' };
+  const canManage = () => me && (me.role === 'hq' || me.role === 'super');
+  const absUrl = (p) => new URL(p, location.origin).href;
+  const storeById = (id) => me && me.stores.find((x) => x.id === id);
+
+  // ログインした人の情報を読み、店舗の選択肢・タブを整える
+  async function start() {
+    me = await api('/api/settings', 'GET');
+    $('login').style.display = 'none'; $('app').style.display = 'block';
+    $('who').style.display = 'block';
+    $('whoemail').textContent = `${me.email}（${ROLE[me.role]}）`;
+    $('companyname').textContent = me.company ? me.company.name : '会社が未登録です';
+
+    $('superbar').style.display = me.companies ? 'block' : 'none';
+    if (me.companies) {
+      $('company-sel').innerHTML = me.companies.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+      if (me.company) $('company-sel').value = me.company.id;
+    }
+    const opts = (me.role === 'manager' ? [] : [`<option value="all">全店</option>`])
+      .concat(me.stores.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`));
+    $('store-sel').innerHTML = opts.join('');
+    if (me.role === 'manager') storeSel = me.stores[0].id;
+    else if (storeSel !== 'all' && !storeById(storeSel)) storeSel = 'all';
+    $('store-sel').value = storeSel;
+    $('store-sel').disabled = me.role === 'manager';
+    updateLinks();
+    show(tab);
+  }
+
+  function updateLinks() {
+    const st = storeById(storeSel);
+    $('toplink').style.display = st ? 'flex' : 'none';
+    if (st) {
+      $('staff-link').href = `/?t=${st.staff_token}`;
+      $('customer-link').href = `/koe.html?t=${st.customer_token}`;
+    }
+  }
+
+  $('store-sel').addEventListener('change', () => { storeSel = $('store-sel').value; updateLinks(); show(tab); });
+  $('company-sel').addEventListener('change', async () => {
+    companyPick = $('company-sel').value; ls.set('companyPick', companyPick); storeSel = 'all';
+    try { await start(); } catch (e) { alert(e.message); }
+  });
+
+  // ---- 設定 ----
+  function drawSettings() {
+    document.querySelector('#page-settings .manage').style.display = canManage() && me.company ? 'block' : 'none';
+    $('super-add').style.display = me.role === 'super' ? 'block' : 'none';
+    if (!canManage() || !me.company) return;
+    $('set-company').value = me.company.name;
+    $('store-list').innerHTML = me.stores.map((x) => `
+      <div class="storebox" data-id="${x.id}">
+        <div class="row2"><input type="text" class="st-name" maxlength="60" value="${esc(x.name)}"><button class="sbtn" type="button" data-act="rename">名前を保存</button></div>
+        <div class="linkrow"><div class="lbl">店員さん用リンク</div>
+          <div class="row2"><input type="text" readonly value="${esc(absUrl('/?t=' + x.staff_token))}"><button class="sbtn" type="button" data-act="copy">コピー</button><button class="sbtn danger" type="button" data-act="reissue" data-kind="staff">作り直す</button></div></div>
+        <div class="linkrow"><div class="lbl">お客様用リンク</div>
+          <div class="row2"><input type="text" readonly value="${esc(absUrl('/koe.html?t=' + x.customer_token))}"><button class="sbtn" type="button" data-act="copy">コピー</button><button class="sbtn danger" type="button" data-act="reissue" data-kind="customer">作り直す</button></div></div>
+      </div>`).join('');
+    $('m-store').innerHTML = me.stores.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+    $('m-store').style.display = $('m-role').value === 'manager' ? '' : 'none';
+    const name = (id) => (storeById(id) || {}).name || '';
+    $('member-list').innerHTML = (me.members || []).map((m) => `
+      <div class="memberbox" data-id="${m.user_id}">
+        <div><span class="role">${ROLE[m.role]}</span>${esc(m.email)}${m.role === 'manager' ? `　<span class="note">${esc(name(m.store_id))}</span>` : ''}</div>
+        <div class="row2"><input type="text" class="m-newpass" placeholder="新しいパスワード（8文字以上）" autocomplete="off"><button class="sbtn" type="button" data-act="reset">再設定</button>${m.email === me.email ? '' : '<button class="sbtn danger" type="button" data-act="remove">削除</button>'}</div>
+      </div>`).join('') || '<p class="note">まだ登録されていません</p>';
+  }
+  $('m-role').addEventListener('change', () => { $('m-store').style.display = $('m-role').value === 'manager' ? '' : 'none'; });
+
+  async function setting(body, msgEl, okText) {
+    $(msgEl).textContent = '';
+    try {
+      await api('/api/settings', 'POST', body);
+      await start(); show('settings');
+      if (okText) alert(okText);
+      return true;
+    } catch (e) { $(msgEl).textContent = e.message; return false; }
+  }
+
+  $('save-company').addEventListener('click', () => setting({ action: 'rename_company', name: $('set-company').value }, 'msg-company', '会社名を保存しました'));
+  $('add-store').addEventListener('click', async () => {
+    if (await setting({ action: 'add_store', name: $('new-store').value }, 'msg-store')) $('new-store').value = '';
+  });
+  $('store-list').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const box = b.closest('.storebox'); const id = box.dataset.id;
+    if (b.dataset.act === 'copy') {
+      const input = b.parentElement.querySelector('input');
+      try { await navigator.clipboard.writeText(input.value); b.textContent = 'コピーしました'; }
+      catch (err) { input.select(); document.execCommand('copy'); b.textContent = 'コピーしました'; }
+      setTimeout(() => { b.textContent = 'コピー'; }, 1500);
+    }
+    if (b.dataset.act === 'rename') setting({ action: 'rename_store', id, name: box.querySelector('.st-name').value }, 'msg-store', '店舗名を保存しました');
+    if (b.dataset.act === 'reissue') {
+      const label = b.dataset.kind === 'customer' ? 'お客様用' : '店員さん用';
+      if (!confirm(`${label}リンクを作り直しますか？\n今のリンク（QRコード）は使えなくなります。`)) return;
+      setting({ action: 'reissue_link', id, kind: b.dataset.kind }, 'msg-store', `${label}リンクを作り直しました。新しいリンクを配り直してください`);
+    }
+  });
+
+  $('add-member').addEventListener('click', async () => {
+    const ok = await setting({ action: 'add_member', email: $('m-email').value, password: $('m-pass').value,
+      role: $('m-role').value, store_id: $('m-store').value }, 'msg-member', '追加しました。メールアドレスと最初のパスワードを本人に伝えてください');
+    if (ok) { $('m-email').value = ''; $('m-pass').value = ''; }
+  });
+  $('member-list').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const box = b.closest('.memberbox'); const id = box.dataset.id;
+    if (b.dataset.act === 'reset') setting({ action: 'reset_password', user_id: id, password: box.querySelector('.m-newpass').value }, 'msg-member', 'パスワードを再設定しました。本人に伝えてください');
+    if (b.dataset.act === 'remove') {
+      if (!confirm('この人を削除しますか？ログインできなくなります。')) return;
+      setting({ action: 'remove_member', user_id: id }, 'msg-member', '削除しました');
+    }
+  });
+
+  $('save-my-pass').addEventListener('click', async () => {
+    $('msg-mypass').textContent = '';
+    try {
+      await api('/api/auth', 'POST', { action: 'password', password: $('my-pass').value });
+      $('my-pass').value = ''; alert('パスワードを変更しました');
+    } catch (e) { $('msg-mypass').textContent = e.message; }
+  });
+
+  $('add-company').addEventListener('click', async () => {
+    $('msg-cadd').textContent = '';
+    try {
+      const d = await api('/api/settings', 'POST', { action: 'create_company', name: $('c-name').value, store_name: $('c-store').value,
+        email: $('c-email').value, password: $('c-pass').value });
+      ['c-name', 'c-store', 'c-email', 'c-pass'].forEach((x) => { $(x).value = ''; });
+      companyPick = d.company.id; ls.set('companyPick', companyPick); storeSel = 'all';
+      await start(); show('settings'); alert('会社を追加しました');
+    } catch (e) { $('msg-cadd').textContent = e.message; }
   });
 
   try { $('context').value = localStorage.getItem('context') || ''; } catch (e) {}
   const now = new Date();
   $('month').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  load();
+  if (session) start().catch((e) => showLogin(e.message));
+  else showLogin();
 </script>
 </body>
 </html>

@@ -44,24 +44,22 @@
     position: absolute; top: 8px; right: 8px; padding: 6px 12px; border: none; border-radius: 999px;
     background: rgba(0,0,0,.6); color: #fff; font-size: 14px;
   }
-  #passbox, #item-wrap, #outcome-wrap { display: none; }
+  #nolink, #item-wrap, #outcome-wrap { display: none; }
 </style>
 </head>
 <body>
 <header class="bar-top">
   <div class="in">
     <div class="logo">声</div>
-    <div><h1>お客様の声メモ</h1><div class="small">気づいたことを、30秒で</div></div>
+    <div><h1>お客様の声メモ</h1><div class="small" id="storename">気づいたことを、30秒で</div></div>
     <div class="count-pill">今月<b id="count">―</b></div>
   </div>
 </header>
 
 <main>
-  <div class="card" id="passbox">
-    <label class="ttl" for="pass" style="margin-top:0">合言葉</label>
-    <input id="pass" type="password" autocomplete="off">
-    <button class="btn green" id="passbtn" type="button">開く</button>
-    <div class="msg" id="passmsg"></div>
+  <div class="card" id="nolink">
+    <p class="step" style="margin-bottom:6px">お店の専用リンクから開いてください</p>
+    <p class="note" id="nolinkmsg">この画面は、お店ごとの専用リンク（QRコード）から開くと使えます。リンクは店長か本社の方に聞いてください。</p>
   </div>
 
   <div class="card">
@@ -140,7 +138,11 @@
     'アイデア': '例：値引きシールの商品を1か所にまとめたら、探す人が減りそう',
     'ありません': '例：週に何度か聞かれる。米粉のパンもあれば、と言われた',
   };
-  let passcode = store.get('passcode');
+  // 店舗の専用リンク（?t=…）の鍵。1度開けば、この端末に覚えておく
+  const fromUrl = new URLSearchParams(location.search).get('t');
+  if (fromUrl) store.set('staffToken', fromUrl);
+  const token = fromUrl || store.get('staffToken');
+  const auth = { 'x-store-token': token };
   let kind = 'お客様の声', section = '', outcome = '', photo = '';
 
   const sectionChips = chips($('sections'), SECTIONS, (v) => section = v);
@@ -176,17 +178,26 @@
   function clearPhoto() { photo = ''; $('preview').style.display = 'none'; $('photo-pick').style.display = 'flex'; }
   $('photo-remove').addEventListener('click', clearPhoto);
 
-  function needPass(e) {
-    if (e.status === 401) { $('passbox').style.display = 'block'; $('passmsg').textContent = passcode ? '合言葉が違います' : ''; return true; }
+  function needLink(e) {
+    if (e.status === 401) {
+      $('nolink').style.display = 'block';
+      document.querySelectorAll('main > .card:not(#nolink), main > p').forEach((x) => { x.style.display = 'none'; });
+      if (token) $('nolinkmsg').textContent = e.message;
+      $('send').disabled = true;
+      return true;
+    }
     return false;
   }
 
   async function loadCount() {
+    if (!token) { needLink({ status: 401 }); return; }
     try {
-      const d = await api('/api/voices?count=month', 'GET', null, passcode);
-      $('passbox').style.display = 'none';
+      const d = await api('/api/voices?count=month', 'GET', null, auth);
+      $('nolink').style.display = 'none';
       $('count').textContent = `${d.count}件`;
-    } catch (e) { if (!needPass(e)) $('msg').textContent = e.message; }
+      $('storename').textContent = d.store;
+      document.title = `お客様の声メモ（${d.store}）`;
+    } catch (e) { if (!needLink(e)) $('msg').textContent = e.message; }
   }
 
   $('send').addEventListener('click', async () => {
@@ -200,20 +211,17 @@
       const r = await api('/api/voices', 'POST', {
         kind, content, item: kind === 'ありません' ? item : '', section,
         outcome: kind === 'お客様の声' ? outcome : '', photo: photo || undefined,
-      }, passcode);
+      }, auth);
       $('content').value = ''; $('item').value = '';
       section = ''; outcome = ''; sectionChips.clear(); outcomeChips.clear(); clearPhoto();
       $('ai').textContent = `分類：${r.category}　／　${r.summary}`;
       $('thanks').style.display = 'block';
       loadCount();
-    } catch (e) { if (!needPass(e)) $('msg').textContent = e.message; }
-    $('send').disabled = false; $('send').textContent = '記録する';
+    } catch (e) { if (!needLink(e)) $('msg').textContent = e.message; }
+    if ($('nolink').style.display !== 'block') $('send').disabled = false;
+    $('send').textContent = '記録する';
   });
   ['content', 'item'].forEach((id) => $(id).addEventListener('input', () => { $('msg').textContent = ''; $('thanks').style.display = 'none'; }));
-
-  $('passbtn').addEventListener('click', () => {
-    passcode = $('pass').value; store.set('passcode', passcode); loadCount();
-  });
 
   loadCount();
 </script>

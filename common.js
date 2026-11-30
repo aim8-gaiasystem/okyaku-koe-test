@@ -70,10 +70,11 @@ window.Koe = (() => {
     } finally { URL.revokeObjectURL(url); }
   }
 
-  async function api(path, method, body, passcode) {
+  // headers には、店舗の鍵（x-store-token）やログインの鍵（Authorization）などを渡す
+  async function api(path, method, body, headers = {}) {
     const res = await fetch(path, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(passcode !== undefined ? { 'x-passcode': passcode } : {}) },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
